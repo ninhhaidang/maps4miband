@@ -112,20 +112,27 @@ public enum Vietmap {
         }
         let points = decodePolyline(path.points)
         let steps = path.instructions
-        guard points.count >= 2, let last = steps.last else { throw Failure.badResponse }
+        guard points.count >= 2, let lastStart = steps.last?.interval.first, points.indices.contains(lastStart) else {
+            throw Failure.badResponse
+        }
         // The polyline has one extra point per step boundary, so step k sits at interval[0] + k.
         // If Vietmap fixes that, the last step lands on the last point without the shift.
         let shift: Int
-        switch points.count - 1 - last.interval[0] {
+        switch points.count - 1 - lastStart {
         case steps.count - 1: shift = 1
         case 0: shift = 0
         default: throw Failure.badResponse
         }
-        let maneuvers = steps.enumerated().map { k, step in
-            Maneuver(at: step.interval[0] + k * shift, text: instruction(step, first: k == 0), angle: k == 0 ? nil : signs[step.sign]?.angle,
-                     street: step.street_name ?? "")
+        let maneuvers = try steps.enumerated().map { k, step in
+            let offset = k * shift
+            guard let start = step.interval.first, start >= 0, start < points.count - offset else {
+                throw Failure.badResponse
+            }
+            return Maneuver(at: start + offset, text: instruction(step, first: k == 0), angle: k == 0 ? nil : signs[step.sign]?.angle,
+                            street: step.street_name ?? "")
         }
-        return Route(points: points, maneuvers: maneuvers)
+        let seconds = path.time.flatMap { $0 > 0 ? Double($0) / 1_000 : nil }
+        return Route(points: points, maneuvers: maneuvers, expectedTravelTime: seconds)
     }
 
     private struct Body: Decodable {
@@ -137,6 +144,7 @@ public enum Vietmap {
     private struct Path: Decodable {
         let points: String
         let instructions: [Step]
+        let time: Int?
     }
 
     private struct Step: Decodable {

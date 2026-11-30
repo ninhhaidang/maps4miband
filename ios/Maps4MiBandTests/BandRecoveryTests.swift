@@ -71,4 +71,40 @@ final class BandRecoveryTests: XCTestCase {
         XCTAssertFalse(band.busy)
         XCTAssertNil(band.retryMessage)
     }
+
+    @MainActor
+    func testBluetoothDisconnectCanRetryWithTheLatestFrame() {
+        var writes: [Data] = []
+        var latest = Data()
+        let band = BandConnection(write: { writes.append($0) }, nonce: { V.phoneNonce })
+        band.stream(authKey: V.authKey, first: V.message, resumeFrame: { latest })
+
+        func openQuickApp() {
+            for reply in [V.bandSessionReply, V.bandVerify, V.bandConfirm] { band.receive(reply) }
+            XCTAssertEqual(band.rideConnection, .openingApp)
+            for reply in [V.bandList, V.bandAsksStatus] { band.receive(reply) }
+            XCTAssertEqual(band.rideConnection, .sending)
+        }
+
+        XCTAssertEqual(band.rideConnection, .connecting)
+        openQuickApp()
+        band.transportDisconnected()
+        XCTAssertEqual(band.rideConnection, .paused("Mất kết nối với vòng."))
+        XCTAssertTrue(band.busy)
+        let beforeRetry = writes.count
+        band.send(Data("While disconnected".utf8))
+        XCTAssertEqual(writes.count, beforeRetry)
+
+        latest = V.message
+        band.retry()
+        XCTAssertEqual(band.rideConnection, .connecting)
+        XCTAssertEqual(Array(writes.dropFirst(beforeRetry)), [V.sessionStart])
+        openQuickApp()
+        XCTAssertEqual(writes.filter { $0 == V.messageFrame }.count, 2)
+
+        band.receive(V.bandSessionReply)
+        XCTAssertEqual(writes.filter { $0 == V.sessionStart }.count, 3,
+                       "a Bluetooth retry leaves the Mi Fitness takeover retry available")
+        band.cancel()
+    }
 }

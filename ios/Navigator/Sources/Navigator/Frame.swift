@@ -32,10 +32,16 @@ public enum Tuning {
     static let buzzAtM = [200.0, 40.0]
     static let arrivedM = 20.0
     /// This far from the route for this many fixes in a row → ask for a new route.
-    static let offRouteM = 40.0
+    public static let offRouteM = 40.0
     static let offRouteFixes = 3
     /// At most one new-route request per this many seconds, failed ones included.
     static let rerouteEvery: TimeInterval = 10
+
+    /// The values decisions in the log depend on, for the launch line.
+    public static let logged: [String: Any] = [
+        "offRouteM": offRouteM, "offRouteFixes": offRouteFixes, "rerouteEvery": rerouteEvery, "arrivedM": arrivedM,
+        "buzzAtM": buzzAtM, "sendEvery": sendEvery, "metresPerPx": metresPerPx, "layerMarginPx": layerMarginPx,
+    ]
 }
 
 /// Where the rider is on the route, and the north-up screen polyline. `seg` is the segment snapped to;

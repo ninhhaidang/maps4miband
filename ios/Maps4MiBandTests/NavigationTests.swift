@@ -12,9 +12,9 @@ private let destination = Point(lat: 21.004, lon: 105.8)
 
 @MainActor
 final class NavigationTests: XCTestCase {
-    private func fix(_ nav: Navigation, _ p: Point, age: TimeInterval = 0) {
+    private func fix(_ nav: Navigation, _ p: Point, age: TimeInterval = 0, accuracy: CLLocationAccuracy = 5) {
         let location = CLLocation(coordinate: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon), altitude: 0,
-                                  horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: Date(timeIntervalSinceNow: -age))
+                                  horizontalAccuracy: accuracy, verticalAccuracy: 5, timestamp: Date(timeIntervalSinceNow: -age))
         nav.locationManager(CLLocationManager(), didUpdateLocations: [location])
     }
 
@@ -51,14 +51,22 @@ final class NavigationTests: XCTestCase {
         // The log keeps the exact JSON the band got.
         let sent = try XCTUnwrap(nav.shown.map { String(decoding: $0.json, as: UTF8.self) })
         XCTAssertTrue(band.log.lines.contains { $0.source == .nav && $0.text == sent }, sent)
+        // For an agent reading the file: the band's lines and every fix carry the ride, the fix what the navigator did.
+        let records = band.log.lines.compactMap { try? JSONSerialization.jsonObject(with: Data($0.json.utf8)) as? [String: Any] }
+        let ride = try XCTUnwrap(band.log.ride)
+        XCTAssertTrue(records.contains { $0["src"] as? String == "band" && $0["ride"] as? String == ride })
+        let gpsFix = try XCTUnwrap(records.last { $0["ev"] as? String == "gps.fix" })
+        XCTAssertEqual(gpsFix["ride"] as? String, ride)
+        XCTAssertEqual(((gpsFix["f"] as? [String: Any])?["nav"] as? [String: Any])?["why"] as? String, "send")
         nav.stop()
         XCTAssertNil(nav.shown)
     }
 
     /// Planned and started on `straight`; the band in tests never opens the quick app, so every screen waits.
-    private func started() async throws -> (Navigation, BandConnection) {
-        let band = BandConnection()
-        let nav = Navigation(band: band) { _, _, _ in straight } fetchStreets: { _ in [] }
+    private func started(gpsFreshness: TimeInterval = 10) async throws -> (Navigation, BandConnection) {
+        let band = BandConnection(write: { _ in })
+        let nav = Navigation(band: band, fetchRoute: { _, _, _ in straight }, gpsFreshness: gpsFreshness,
+                             fetchStreets: { _ in [] })
         nav.plan(to: destination, vietmapKey: "vm-key")
         fix(nav, straight.points[0])
         try await settle(nav)
@@ -93,6 +101,58 @@ final class NavigationTests: XCTestCase {
         fix(nav, straight.points[0], age: 1.4)
         XCTAssertEqual(screensSent(band).count, 1)
         nav.stop()
+    }
+
+    func testWeakFixesCannotTriggerReroutingOrArrival() async throws {
+        let (nav, _) = try await started()
+        defer { nav.stop() }
+        let nearTurn = Point(lat: 21.0003, lon: 105.8)
+        let offRoute = Point(lat: 21.0003, lon: 105.802)
+        fix(nav, nearTurn)
+        XCTAssertEqual(nav.shown?.v, 1)
+        for _ in 0..<2 { fix(nav, offRoute) }
+
+        fix(nav, destination, accuracy: 85)
+        for _ in 0..<3 { fix(nav, offRoute, accuracy: 85) }
+        XCTAssertTrue(nav.running)
+        XCTAssertEqual(nav.shown, BandMessage(i: "Tín hiệu GPS yếu"))
+
+        fix(nav, offRoute)
+        XCTAssertEqual(nav.shown?.i, "Rẽ phải vào Phố Thử", "one good off-route fix starts a fresh count")
+        fix(nav, destination)
+        XCTAssertFalse(nav.running)
+        XCTAssertEqual(nav.status, "Đã đến nơi.")
+    }
+
+    func testShowsWeakGPSWhenFixesStopAndResumesOnTheNextFix() async throws {
+        let (nav, _) = try await started(gpsFreshness: 0.25)
+        defer { nav.stop() }
+        fix(nav, straight.points[0])
+        XCTAssertEqual(nav.shown?.i, "Rẽ phải vào Phố Thử")
+
+        for _ in 0..<100 where nav.shown?.i != "Tín hiệu GPS yếu" { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(nav.shown, BandMessage(i: "Tín hiệu GPS yếu"))
+
+        fix(nav, destination, age: 12)
+        XCTAssertEqual(nav.shown?.i, "Tín hiệu GPS yếu")
+        fix(nav, straight.points[0])
+        XCTAssertEqual(nav.shown?.i, "Rẽ phải vào Phố Thử")
+    }
+
+    func testBluetoothDisconnectDoesNotStopTheRide() async throws {
+        let (nav, band) = try await started()
+        defer { nav.stop() }
+        fix(nav, straight.points[0])
+        band.transportDisconnected()
+
+        fix(nav, Point(lat: 21.0019, lon: 105.8))
+        XCTAssertTrue(nav.running)
+        XCTAssertEqual(nav.shown?.i, "Rẽ phải vào Phố Thử")
+        XCTAssertEqual(nav.shown?.d, "10 m")
+
+        nav.stop()
+        XCTAssertFalse(band.busy)
+        XCTAssertNil(band.rideConnection)
     }
 
     func testReroutesAfterVietmapFailsAndSendsTheNewTurnToTheBand() async throws {

@@ -17,7 +17,7 @@ final class RideNotification: NSObject, UNUserNotificationCenterDelegate {
         let id = UUID().uuidString
         rideID = id
         stopRide = onStop
-        let settingsHint = "Bật thông báo trên màn hình khoá trong Cài đặt → Dẫn đường để dùng nút Dừng."
+        let settingsHint = "Bật thông báo trên màn hình khoá trong Cài đặt → \(appName) để dùng nút Dừng."
         Task {
             do {
                 let allowed = try await center.requestAuthorization(options: [.alert])

@@ -1,89 +1,142 @@
 import BandLink
 import SwiftUI
 
-/// One-time setup: keys, installing the quick app, a test frame. Says what is missing while a key is.
 struct SettingsView: View {
     let band: BandConnection
     @Binding var saved: Bool
     @Binding var vietmapSaved: Bool
     @State private var authKey = Keychain.load(Keychain.authKey) ?? ""
     @State private var vietmapKey = Keychain.load(Keychain.vietmapKey) ?? ""
-    @State private var invalid = false
+    @State private var keyError: String?
+    @AppStorage("bandAppInstalled") private var installed = false
+    @AppStorage("bandTestSent") private var testSent = false
 
-    private var missing: [String] {
-        (saved ? [] : ["AuthKey của vòng (để gửi chỉ dẫn lên vòng)"])
-            + (vietmapSaved ? [] : ["Vietmap API key (để tìm điểm đến và tìm đường)"])
-    }
+    private var authDraft: String { authKey.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var vietmapDraft: String { vietmapKey.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         NavigationStack {
             Form {
-                if !missing.isEmpty {
-                    Section {
-                        Text("Còn thiếu: " + missing.joined(separator: ", ") + ". Nhập ở dưới rồi lưu.")
-                            .foregroundStyle(.orange)
-                    }
-                }
-
                 Section {
-                    SecureField("AuthKey (32 ký tự hex)", text: $authKey)
+                    SecureField("AuthKey của vòng", text: $authKey)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .font(.body.monospaced())
-                        .onChange(of: authKey) { saved = false }
-                    Button(saved ? "Đã lưu trong Keychain" : "Lưu vào Keychain") {
-                        let key = authKey.trimmingCharacters(in: .whitespaces)
-                        invalid = BandLink(authKey: key, appPackage: BandConnection.appPackage) == nil
-                        saved = !invalid && Keychain.save(key, as: Keychain.authKey)
-                    }
-                    .disabled(saved || authKey.isEmpty)
-                    SecureField("Vietmap API key", text: $vietmapKey)
+                    Button("Lưu AuthKey") { saveAuthKey() }
+                        .disabled(authDraft.isEmpty || band.busy)
+                    SecureField("Khoá Vietmap", text: $vietmapKey)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .font(.body.monospaced())
-                        .onChange(of: vietmapKey) { vietmapSaved = false }
-                    Button(vietmapSaved ? "Đã lưu trong Keychain" : "Lưu vào Keychain") {
-                        vietmapSaved = Keychain.save(vietmapKey.trimmingCharacters(in: .whitespaces), as: Keychain.vietmapKey)
+                    Button("Lưu khoá Vietmap") {
+                        if Keychain.save(vietmapDraft, as: Keychain.vietmapKey) {
+                            vietmapSaved = true
+                            keyError = nil
+                        } else {
+                            keyError = "Không lưu được khoá Vietmap. Hãy thử lại."
+                        }
                     }
-                    .disabled(vietmapSaved || vietmapKey.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(vietmapDraft.isEmpty)
+                    if let keyError { Text(keyError).foregroundStyle(.red) }
                 } header: {
-                    Text("Khoá")
+                    setupStep("Lưu khoá", done: saved && vietmapSaved)
                 } footer: {
-                    if invalid { Text("AuthKey phải gồm đúng 32 ký tự hex.").foregroundStyle(.red) }
+                    Text(keysStatus)
                 }
 
                 Section {
-                    Button(band.progress != nil ? "Đang cài…" : "Cài app lên vòng") {
-                        if let rpk = bundledRpk { band.install(authKey: Keychain.load(Keychain.authKey) ?? "", rpk: rpk) }
+                    Button(band.progress == nil ? "Cài app lên vòng" : "Đang cài…") {
+                        guard let rpk = bundledRpk, let key = Keychain.load(Keychain.authKey) else { return }
+                        band.install(authKey: key, rpk: rpk) { installed = true }
                     }
                     .disabled(band.busy || !saved || bundledRpk == nil)
                     if let progress = band.progress {
                         ProgressView(value: progress)
-                        Button("Huỷ", role: .destructive) { band.cancel() }
-                    }
-                    Button(band.busy && band.progress == nil ? "Đang gửi…" : "Gửi thử lên vòng") {
-                        band.sendOnce(authKey: Keychain.load(Keychain.authKey) ?? "", payload: sampleFrame)
-                    }
-                    .disabled(band.busy || !saved)
-                    // How the last try went, without leaving for the Nhật ký tab.
-                    if let last = band.log.lines.last(where: { $0.source == .band }) {
-                        Text(last.text)
-                            .font(.footnote)
-                            .foregroundStyle(last.error ? .red : .secondary)
+                        Button("Huỷ cài đặt", role: .destructive) { band.cancel() }
                     }
                 } header: {
-                    Text("Vòng")
+                    setupStep("Cài app lên vòng", done: installed)
                 } footer: {
-                    Text((bundledRpk.map { "Cài bản quick app đóng gói trong app (\($0.count / 1024) KB)." }
-                          ?? "Chưa có .rpk trong app: chạy npx aiot build trong band/ rồi Run lại từ Xcode.")
-                         + " Đóng hẳn Mi Fitness trước: vòng chỉ giữ một phiên xác thực. Chi tiết ở tab Nhật ký.")
+                    Text(installationStatus)
                 }
 
                 Section {
-                    Text("Dữ liệu đường: © OpenStreetMap contributors").font(.footnote)
+                    Button("Gửi thử lên vòng") {
+                        guard let key = Keychain.load(Keychain.authKey) else { return }
+                        band.sendOnce(authKey: key, payload: sampleFrame) {
+                            installed = true
+                            testSent = true
+                        }
+                    }
+                    .disabled(band.busy || !saved)
+                    if let last = band.log.lines.last(where: { $0.source == .band }) {
+                        Text(last.text).font(.footnote).foregroundStyle(last.error ? .red : .secondary)
+                    }
+                } header: {
+                    setupStep("Gửi thử", done: testSent)
+                } footer: {
+                    Text(testSent ? "Đã gửi khung thử. Kiểm tra chỉ dẫn đã hiện trên vòng."
+                                 : "Đóng hẳn Mi Fitness, gửi thử rồi kiểm tra màn hình vòng.")
+                }
+
+                Section("Chia sẻ điểm đến") {
+                    DisclosureGroup("Bật trong bảng Chia sẻ") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("1. Trong Phím tắt, tạo phím tắt mới và bật Hiển thị trong bảng Chia sẻ.")
+                            Text("2. Thêm tác vụ Mở điểm đến của \(appName). Đặt Nội dung chia sẻ thành Đầu vào phím tắt.")
+                            Text("3. Trong Apple Maps hoặc Google Maps, chia sẻ địa điểm và chọn phím tắt vừa tạo.")
+                            if let shortcuts = URL(string: "shortcuts://") {
+                                Link("Mở Phím tắt", destination: shortcuts)
+                            }
+                        }
+                        .font(.subheadline)
+                    }
+                }
+
+                Section {
+                    Text("Dữ liệu đường © OpenStreetMap contributors").font(.footnote)
                 }
             }
             .navigationTitle("Cài đặt")
+        }
+    }
+
+    private var keysStatus: String {
+        switch (saved, vietmapSaved) {
+        case (true, true): "Đã lưu AuthKey và khoá Vietmap."
+        case (true, false): "Còn thiếu khoá Vietmap để tìm địa điểm và tuyến xe máy."
+        case (false, true): "Còn thiếu AuthKey để kết nối vòng."
+        case (false, false): "Cần AuthKey để kết nối vòng và khoá Vietmap để tìm tuyến."
+        }
+    }
+
+    private var installationStatus: String {
+        if installed { return "Đã có app Dẫn đường trên vòng." }
+        if !saved { return "Lưu AuthKey trước khi cài app lên vòng." }
+        if bundledRpk == nil { return "Bản iOS này chưa có gói .rpk. Có thể cài quick app bằng AstroBox trên Mac." }
+        return "Đóng hẳn Mi Fitness trước khi cài. Nếu vòng đã có app Dẫn đường, có thể gửi thử ngay."
+    }
+
+    private func setupStep(_ title: String, done: Bool) -> some View {
+        Label(title, systemImage: done ? "checkmark.circle" : "circle")
+            .accessibilityValue(done ? "Đã xong" : "Chưa xong")
+    }
+
+    private func saveAuthKey() {
+        guard BandLink(authKey: authDraft, appPackage: BandConnection.appPackage) != nil else {
+            keyError = "AuthKey phải gồm đúng 32 ký tự hex."
+            return
+        }
+        let changed = Keychain.load(Keychain.authKey) != authDraft
+        guard Keychain.save(authDraft, as: Keychain.authKey) else {
+            keyError = "Không lưu được AuthKey. Hãy thử lại."
+            return
+        }
+        saved = true
+        keyError = nil
+        if changed {
+            installed = false
+            testSent = false
         }
     }
 }

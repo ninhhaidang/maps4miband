@@ -43,6 +43,19 @@ public final class Navigator {
         case reroute(from: Point)
     }
 
+    /// What the last `update` decided and the numbers it went by, for the log.
+    public struct Trace: Equatable {
+        /// arrived, reroute, rerouting (a new route is on its way), rerouteWait (asked too recently), throttled, send.
+        public var why = ""
+        public var offM = 0.0, toTurnM = 0.0, remainM = 0.0
+        public var offFixes = 0
+        public var buzz = false
+        public var fields: [String: Any] {
+            ["why": why, "offM": offM, "toTurnM": toTurnM, "remainM": remainM, "offFixes": offFixes, "buzz": buzz]
+        }
+    }
+    public private(set) var trace = Trace()
+
     private var route: Route
     /// Streets around the route (StreetMap), drawn grey once they are in; none until then.
     public var streets: [[Point]] = [] { didSet { anchor = nil } }
@@ -74,6 +87,12 @@ public final class Navigator {
         rerouting = false
     }
 
+    /// Resume with a fresh frame and a new count of consecutive off-route fixes.
+    public func locationInterrupted() {
+        lastSend = nil
+        offFixes = 0
+    }
+
     /// The band may not have the grey layer (its app was still opening): send it again with the next frame.
     public func forgetLayer() {
         anchor = nil
@@ -85,23 +104,30 @@ public final class Navigator {
         let onRoute = f.offRoute <= Tuning.offRouteM
         // Off the route the snap is a guess; keep the last good one so rejoining where we left counts as back.
         if onRoute { seg = f.seg }
+        trace = Trace(offM: f.offRoute, toTurnM: f.toTurn, remainM: f.remaining)
         if onRoute && f.remaining < Tuning.arrivedM {
             done = true
+            trace.why = "arrived"
             return [.arrived(BandMessage(p: f.poly, h: f.heading, d: "", i: "Đã đến nơi", v: 1))]
         }
         offFixes = onRoute ? 0 : offFixes + 1
+        trace.offFixes = offFixes
         if offFixes >= Tuning.offRouteFixes {
             // Off the route the old frame is wrong: leave "Đang tìm đường lại…" or the error on the band.
-            if rerouting { return [] }
-            if let lastReroute, time.timeIntervalSince(lastReroute) < Tuning.rerouteEvery { return [] }
+            if rerouting { trace.why = "rerouting"; return [] }
+            if let lastReroute, time.timeIntervalSince(lastReroute) < Tuning.rerouteEvery { trace.why = "rerouteWait"; return [] }
             (rerouting, lastReroute) = (true, time)
+            trace.why = "reroute"
             return [.send(BandMessage(i: "Đang tìm đường lại…")), .reroute(from: here)]
         }
         if buzzTurn != f.turn.at { (buzzTurn, buzzes) = (f.turn.at, 0) }
         let due = Tuning.buzzAtM.filter { f.toTurn < $0 }.count
         let buzz = due > buzzes
         buzzes = max(buzzes, due)
-        if !buzz, let lastSend, time.timeIntervalSince(lastSend) < Tuning.sendEvery { return [] }
+        trace.buzz = buzz
+        // GPS fixes jitter around 1 s; without the slack every other fix is dropped and the band gets one every ~2 s.
+        if !buzz, let lastSend, time.timeIntervalSince(lastSend) < Tuning.sendEvery - 0.1 { trace.why = "throttled"; return [] }
+        trace.why = "send"
         lastSend = time
         var layerPNG: String?, layerAt: [Int]?
         if !streets.isEmpty {

@@ -9,14 +9,13 @@
 /* Begin PBXBuildFile section */
 		A10000000000000000000006 /* BandLink in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000005 /* BandLink */; };
 		A10000000000000000000008 /* Navigator in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000007 /* Navigator */; };
-
 		A10000000000000000000070 /* RideAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000078 /* RideAttributes.swift */; };
 		A10000000000000000000071 /* StopRideIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000079 /* StopRideIntent.swift */; };
 		A10000000000000000000072 /* RideAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000078 /* RideAttributes.swift */; };
 		A10000000000000000000073 /* StopRideIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000079 /* StopRideIntent.swift */; };
 		A10000000000000000000074 /* RideWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000007A /* RideWidget.swift */; };
 		A10000000000000000000075 /* RideWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A1000000000000000000007B /* RideWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		A10000000000000000000085 /* Vectors.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000086 /* Vectors.swift */; };
+		A10000000000000000000085 /* BandLink/Tests/BandLinkTests/Vectors.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000086 /* BandLink/Tests/BandLinkTests/Vectors.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -27,7 +26,6 @@
 			remoteGlobalIDString = A10000000000000000000030;
 			remoteInfo = Maps4MiBand;
 		};
-
 		A10000000000000000000076 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A10000000000000000000002 /* Project object */;
@@ -43,7 +41,9 @@
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
-			files = (A10000000000000000000075 /* RideWidget.appex in Embed App Extensions */, );
+			files = (
+				A10000000000000000000075 /* RideWidget.appex in Embed App Extensions */,
+			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -52,12 +52,11 @@
 /* Begin PBXFileReference section */
 		A10000000000000000000010 /* Maps4MiBand.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Maps4MiBand.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000013 /* Maps4MiBandTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Maps4MiBandTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-
 		A10000000000000000000078 /* RideAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideAttributes.swift; sourceTree = "<group>"; };
 		A10000000000000000000079 /* StopRideIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StopRideIntent.swift; sourceTree = "<group>"; };
 		A1000000000000000000007A /* RideWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideWidget.swift; sourceTree = "<group>"; };
 		A1000000000000000000007B /* RideWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RideWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		A10000000000000000000086 /* Vectors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BandLink/Tests/BandLinkTests/Vectors.swift; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000086 /* BandLink/Tests/BandLinkTests/Vectors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BandLink/Tests/BandLinkTests/Vectors.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -98,7 +97,7 @@
 			children = (
 				A10000000000000000000011 /* Maps4MiBand */,
 				A10000000000000000000014 /* Maps4MiBandTests */,
-				A10000000000000000000086 /* Vectors.swift */,
+				A10000000000000000000086 /* BandLink/Tests/BandLinkTests/Vectors.swift */,
 				A1000000000000000000007C /* RideActivityShared */,
 				A1000000000000000000007D /* RideWidget */,
 				A10000000000000000000012 /* Products */,
@@ -115,7 +114,6 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-
 		A1000000000000000000007C /* RideActivityShared */ = {
 			isa = PBXGroup;
 			children = (
@@ -127,7 +125,9 @@
 		};
 		A1000000000000000000007D /* RideWidget */ = {
 			isa = PBXGroup;
-			children = (A1000000000000000000007A /* RideWidget.swift */, );
+			children = (
+				A1000000000000000000007A /* RideWidget.swift */,
+			);
 			path = RideWidget;
 			sourceTree = "<group>";
 		};
@@ -181,13 +181,16 @@
 			productReference = A10000000000000000000013 /* Maps4MiBandTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-
 		A1000000000000000000007E /* RideWidget */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A10000000000000000000082 /* Build configuration list for PBXNativeTarget "RideWidget" */;
-			buildPhases = (A10000000000000000000080 /* Sources */, );
-			buildRules = ();
-			dependencies = ();
+			buildPhases = (
+				A10000000000000000000080 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
 			name = RideWidget;
 			productName = RideWidget;
 			productReference = A1000000000000000000007B /* RideWidget.appex */;
@@ -266,7 +269,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-
+		A10000000000000000000025 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000085 /* BandLink/Tests/BandLinkTests/Vectors.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A10000000000000000000080 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -274,14 +284,6 @@
 				A10000000000000000000072 /* RideAttributes.swift in Sources */,
 				A10000000000000000000073 /* StopRideIntent.swift in Sources */,
 				A10000000000000000000074 /* RideWidget.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		A10000000000000000000025 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				A10000000000000000000085 /* Vectors.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -293,7 +295,6 @@
 			target = A10000000000000000000030 /* Maps4MiBand */;
 			targetProxy = A10000000000000000000060 /* PBXContainerItemProxy */;
 		};
-
 		A1000000000000000000007F /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = A1000000000000000000007E /* RideWidget */;
@@ -334,12 +335,16 @@
 		A10000000000000000000052 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = VXBT889JYS;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BackgroundModes.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Dẫn đường";
+				INFOPLIST_KEY_CFBundleDisplayName = Maps4MiBand;
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Dùng Bluetooth để kết nối với Xiaomi Smart Band và gửi chỉ dẫn đường lên vòng.";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Dùng vị trí trong chuyến đi để tiếp tục chỉ đường và báo rẽ trên vòng khi iPhone khoá màn hình. App ngừng cập nhật vị trí khi chuyến đi kết thúc.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Dùng vị trí để tìm đường từ chỗ bạn đứng và dẫn đường từng ngã rẽ trên vòng.";
@@ -361,12 +366,16 @@
 		A10000000000000000000053 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = VXBT889JYS;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BackgroundModes.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Dẫn đường";
+				INFOPLIST_KEY_CFBundleDisplayName = Maps4MiBand;
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Dùng Bluetooth để kết nối với Xiaomi Smart Band và gửi chỉ dẫn đường lên vòng.";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Dùng vị trí trong chuyến đi để tiếp tục chỉ đường và báo rẽ trên vòng khi iPhone khoá màn hình. App ngừng cập nhật vị trí khi chuyến đi kết thúc.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Dùng vị trí để tìm đường từ chỗ bạn đứng và dẫn đường từng ngã rẽ trên vòng.";
@@ -413,13 +422,13 @@
 			};
 			name = Release;
 		};
-
 		A10000000000000000000083 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = VXBT889JYS;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "RideWidget-Info.plist";
 				MARKETING_VERSION = 0.1;
@@ -431,13 +440,13 @@
 			};
 			name = Debug;
 		};
-
 		A10000000000000000000084 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = VXBT889JYS;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "RideWidget-Info.plist";
 				MARKETING_VERSION = 0.1;
@@ -479,10 +488,12 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-
 		A10000000000000000000082 /* Build configuration list for PBXNativeTarget "RideWidget" */ = {
 			isa = XCConfigurationList;
-			buildConfigurations = (A10000000000000000000083 /* Debug */, A10000000000000000000084 /* Release */, );
+			buildConfigurations = (
+				A10000000000000000000083 /* Debug */,
+				A10000000000000000000084 /* Release */,
+			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};

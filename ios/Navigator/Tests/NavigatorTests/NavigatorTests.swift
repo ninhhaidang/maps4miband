@@ -167,6 +167,28 @@ final class NavigatorTests: XCTestCase {
         XCTAssertEqual(offRideReroutes(nav, from: 0, to: 60), [2])
     }
 
+    func testSendsOnFixesThatArriveJustUnderSendEveryApart() {
+        let nav = Navigator(route: street)
+        var whys: [String] = []
+        for (i, p) in [off(0), off(0), off(0)].enumerated() {
+            _ = nav.update(p, at: t0 + Double(i) * 0.998)
+            whys.append(nav.trace.why)
+        }
+        XCTAssertEqual(whys, ["send", "send", "send"])
+    }
+
+    func testTracesWhyEachFixDidOrDidNotSendForTheLog() {
+        let nav = Navigator(route: street)
+        var whys: [String] = []
+        for (i, p) in [off(0), off(0), off(60), off(60), off(60), off(60)].enumerated() {
+            _ = nav.update(p, at: t0 + Double(i) * 0.5)
+            whys.append(nav.trace.why)
+        }
+        XCTAssertEqual(whys, ["send", "throttled", "send", "throttled", "reroute", "rerouting"])
+        XCTAssertEqual(nav.trace.offFixes, 4)
+        XCTAssertEqual(nav.trace.offM, 60, accuracy: 1)
+    }
+
     func testAfterAFailedRerouteTriesAgainEveryTenSeconds() {
         let nav = Navigator(route: street)
         XCTAssertEqual(offRideReroutes(nav, from: 0, to: 4), [2])
@@ -218,6 +240,8 @@ final class NavigatorTests: XCTestCase {
         XCTAssertEqual(Point(parsing: "21.0060,105.8150"), Point(lat: 21.006, lon: 105.815))
         XCTAssertNil(Point(parsing: "21.0060"))
         XCTAssertNil(Point(parsing: "Hồ Gươm"))
+        XCTAssertNil(Point(parsing: "21.0060,sai,105.8150"))
+        XCTAssertNil(Point(parsing: "21.0060,,105.8150"))
         XCTAssertNil(Point(parsing: "91,105"))
         XCTAssertNil(Point(parsing: "21,181"))
     }

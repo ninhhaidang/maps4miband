@@ -1,6 +1,6 @@
 import Foundation
 
-public struct Point: Equatable {
+public struct Point: Equatable, Codable {
     public var lat: Double
     public var lon: Double
 
@@ -11,9 +11,12 @@ public struct Point: Equatable {
 
     /// "21.0060,105.8150" as typed by the user; nil unless both numbers are valid coordinates.
     public init?(parsing text: String) {
-        let parts = text.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-        guard parts.count == 2, abs(parts[0]) <= 90, abs(parts[1]) <= 180 else { return nil }
-        self.init(lat: parts[0], lon: parts[1])
+        let parts = text.split(separator: ",", omittingEmptySubsequences: false)
+        guard parts.count == 2,
+              let lat = Double(parts[0].trimmingCharacters(in: .whitespaces)),
+              let lon = Double(parts[1].trimmingCharacters(in: .whitespaces)),
+              abs(lat) <= 90, abs(lon) <= 180 else { return nil }
+        self.init(lat: lat, lon: lon)
     }
 }
 
@@ -37,10 +40,12 @@ public struct Maneuver: Equatable {
 public struct Route {
     public let points: [Point]
     public let maneuvers: [Maneuver]
+    public let expectedTravelTime: TimeInterval?
     /// Metres from the start to each point.
     let cum: [Double]
 
-    public init(points: [Point], maneuvers: [Maneuver]) {
+    public init(points: [Point], maneuvers: [Maneuver], expectedTravelTime: TimeInterval? = nil) {
+        self.expectedTravelTime = expectedTravelTime
         self.points = points
         self.maneuvers = maneuvers
         var cum = [0.0]

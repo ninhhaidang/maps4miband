@@ -19,11 +19,14 @@ enum Keychain {
 
     @discardableResult
     static func save(_ value: String, as service: String) -> Bool {
-        SecItemDelete(query(service) as CFDictionary)
-        let item = query(service).merging([
+        let attributes = [
             kSecValueData as String: Data(value.utf8),
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ]) { $1 }
+        ] as [String: Any]
+        let match = query(service)
+        let update = SecItemUpdate(match as CFDictionary, attributes as CFDictionary)
+        guard update == errSecItemNotFound else { return update == errSecSuccess }
+        let item = match.merging(attributes) { $1 }
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 }

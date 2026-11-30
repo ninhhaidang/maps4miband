@@ -254,10 +254,16 @@ public final class BandLink {
     }
 
     /// Another app on the phone started its own session on the shared link; ours is dead. Reported once.
-    private func takenOver() -> [Effect] {
+    /// Drop the old session and its waiting frame before sending anything on a new transport.
+    public func disconnect() {
         state = .idle
         appOpen = false
         keys = nil
+        pending = nil
+    }
+
+    private func takenOver() -> [Effect] {
+        disconnect()
         return [.event(.sessionTakenOver)]
     }
 

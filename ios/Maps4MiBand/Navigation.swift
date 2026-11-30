@@ -19,7 +19,8 @@ final class Navigation: NSObject {
     private(set) var status = ""
     /// The band's current screen while navigating, for the card on the phone.
     private(set) var shown: BandMessage?
-    private static let noLocation = "App chưa được cấp quyền vị trí. Bật trong ứng dụng Cài đặt của iPhone → Dẫn đường."
+    private static let noLocation = "App chưa được cấp quyền vị trí. Bật trong ứng dụng Cài đặt của iPhone → \(appName)."
+    private static let weakGPS = "Tín hiệu GPS yếu"
 
     @ObservationIgnored private let band: BandConnection
     @ObservationIgnored private let rideActivity = RideActivity()
@@ -28,6 +29,9 @@ final class Navigation: NSObject {
     @ObservationIgnored private var startBattery: Float = -1
     @ObservationIgnored private var wasMonitoringBattery = false
     @ObservationIgnored private let gps = CLLocationManager()
+    @ObservationIgnored private let gpsFreshness: TimeInterval
+    @ObservationIgnored private var gpsTimeout: Task<Void, Never>?
+    @ObservationIgnored private var gpsWeak = false
     @ObservationIgnored private var destination = Point(lat: 0, lon: 0)
     @ObservationIgnored private var vietmapKey = ""
     @ObservationIgnored private var navigator: Navigator?
@@ -44,11 +48,13 @@ final class Navigation: NSObject {
 
     init(band: BandConnection, fetchRoute: @escaping (Point, Point, String) async throws -> Route = Vietmap.route,
          now: @escaping () -> Date = Date.init,
+         gpsFreshness: TimeInterval = 3,
          fetchStreets: @escaping ([Point]) async throws -> [[Point]] = { route in
              try await Task.detached { try StreetMap.hanoi.get().along(route) }.value
          }) {
         self.band = band
         self.now = now
+        self.gpsFreshness = gpsFreshness
         self.fetchRoute = fetchRoute
         self.fetchStreets = fetchStreets
         super.init()
@@ -71,6 +77,7 @@ final class Navigation: NSObject {
         planning = true
         band.log.add(.nav, "Lên kế hoạch tới \(destination.text)")
         status = "Đang chờ GPS…"
+        watchGPS()
         gps.requestWhenInUseAuthorization()
         gps.startUpdatingLocation()
     }
@@ -82,6 +89,8 @@ final class Navigation: NSObject {
         routing = nil
         fetchingStreets?.cancel()
         fetchingStreets = nil
+        stopWatchingGPS()
+        gpsWeak = false
         if planning { gps.stopUpdatingLocation() }
         (preview, planning, status, streets) = (nil, false, "", [])
     }
@@ -90,6 +99,8 @@ final class Navigation: NSObject {
     func start(authKey: String) {
         guard !running, !planning, !band.busy, let preview else { return }
         let first = BandMessage(i: "Đang chờ GPS…")
+        // Before the band connects, so its lines carry the ride too; BandConnection.release clears it after the last.
+        band.log.ride = "r" + Log.compact.string(from: Date())
         band.stream(authKey: authKey, first: first.json) { [weak self] in
             guard let self else { return first.json }
             // A reopened quick app may have lost its street layer, and an old turn must not buzz again.
@@ -102,15 +113,19 @@ final class Navigation: NSObject {
         }
         guard band.busy else {
             band.log.add(.nav, "Lỗi: không kết nối được vòng")
+            band.log.ride = nil
             status = "Không kết nối được vòng, xem nhật ký."
             return
         }
-        band.log.add(.nav, "Bắt đầu dẫn đường, tuyến \(formatDistance(preview.length))")
-        logFrame(first.json)
+        band.log.add(.nav, "Bắt đầu dẫn đường, tuyến \(formatDistance(preview.length))",
+                     ["routeM": preview.length, "turns": preview.maneuvers.count], event: "ride.start")
+        logFrame(first, json: first.json)
         (running, shown, owedBuzz) = (true, first, false)
         navigator = Navigator(route: preview)
         navigator?.streets = streets
         status = "Đang chờ GPS…"
+        gpsWeak = false
+        watchGPS()
         gps.allowsBackgroundLocationUpdates = true
         gps.pausesLocationUpdatesAutomatically = false
         gps.showsBackgroundLocationIndicator = true
@@ -123,39 +138,42 @@ final class Navigation: NSObject {
         phone.isBatteryMonitoringEnabled = true
         startBattery = phone.batteryLevel
         rideStartedAt = ProcessInfo.processInfo.systemUptime
-        let onStop: () -> Void = { [weak self] in self?.stop() }
         do {
-            if try rideActivity.start(first, onStop: onStop) { return }
+            if try rideActivity.start(first, onStop: { [weak self] in self?.stop(by: "liveActivity") }) { return }
         } catch {
             band.log.add(.nav, "Không hiện được Live Activity: \(error.localizedDescription)")
         }
-        rideNotification.show(onStop: onStop, onError: { [weak self] message in
+        rideNotification.show(onStop: { [weak self] in self?.stop(by: "notification") }, onError: { [weak self] message in
             self?.band.log.add(.nav, "Lỗi: " + message)
         })
     }
 
-    func stop() {
-        finish(BandMessage(i: "Đã dừng dẫn đường"), "Đã dừng dẫn đường.")
+    /// `by` says which control the rider used: button, liveActivity or notification.
+    func stop(by: String = "button") {
+        finish(BandMessage(i: "Đã dừng dẫn đường"), "Đã dừng dẫn đường.", end: "stop." + by)
     }
 
     private func fail(_ why: String) {
         guard !planning else {
             planning = false
+            stopWatchingGPS()
             gps.stopUpdatingLocation()
             status = "Lỗi: " + why
             band.log.add(.nav, status)
             return
         }
-        finish(BandMessage(i: "Lỗi: " + why), "Lỗi: " + why)
+        finish(BandMessage(i: "Lỗi: " + why), "Lỗi: " + why, end: "error")
     }
 
     /// Puts `last` on the band, lets go of it and of GPS.
-    private func finish(_ last: BandMessage, _ why: String) {
+    /// `end` is how the ride ended, for the log: arrived, error or stop.<control>.
+    private func finish(_ last: BandMessage, _ why: String, end: String) {
         guard running else { return }
         running = false
         let json = last.json
         band.finish(json)
-        logFrame(json)
+        logFrame(last, json: json)
+        stopWatchingGPS()
         gps.stopUpdatingLocation()
         gps.allowsBackgroundLocationUpdates = false
         gps.pausesLocationUpdatesAutomatically = true
@@ -171,13 +189,17 @@ final class Navigation: NSObject {
                      startBattery * 100, endBattery * 100, Double(startBattery - endBattery) * 360_000 / elapsed)
             : "không đọc được pin iPhone"
         band.log.add(.nav, String(format: "Chuyến đi %.1f phút, nhịp gửi %.0f s, %@.",
-                                  elapsed / 60, Tuning.sendEvery, measurement))
+                                  elapsed / 60, Tuning.sendEvery, measurement),
+                     ["end": end, "seconds": elapsed, "batteryStart": Double(startBattery), "batteryEnd": Double(endBattery)],
+                     event: "ride.end")
         routing?.cancel()
         routing = nil
         navigator = nil
         shown = nil
         status = why
         band.log.add(.nav, why)
+        // Otherwise the band still has its last frame to send, and release clears the ride after logging that.
+        if !band.busy { band.log.ride = nil }
     }
 
     private func route(from here: Point) {
@@ -205,7 +227,7 @@ final class Navigation: NSObject {
                 // Off the route the Navigator asks again shortly; for the preview there is nothing to fall back on.
                 guard let navigator else { return fail(why) }
                 navigator.rerouteFailed()
-                show(BandMessage(i: "Lỗi: " + why))
+                if !gpsWeak { show(BandMessage(i: "Lỗi: " + why)) }
                 status = "Lỗi: \(why). Sẽ thử lại."
                 band.log.add(.nav, status)
             }
@@ -246,11 +268,42 @@ final class Navigation: NSObject {
         if band.opening { navigator?.forgetLayer() }
         shown = m
         rideActivity.update(m)
-        logFrame(json)
+        logFrame(m, json: json)
+    }
+
+    private func watchGPS(fixAge: TimeInterval = 0) {
+        gpsTimeout?.cancel()
+        let wait = gpsFreshness - max(0, fixAge)
+        gpsTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
+            self?.band.log.add(.gps, String(format: "Không có bản tin GPS mới sau %.0f s", wait), ["wait": wait],
+                               event: "gps.timeout", level: .warn)
+            self?.showWeakGPS()
+        }
+    }
+
+    private func stopWatchingGPS() {
+        gpsTimeout?.cancel()
+        gpsTimeout = nil
+    }
+
+    private func showWeakGPS() {
+        guard !gpsWeak else { return }
+        gpsWeak = true
+        stopWatchingGPS()
+        if planning {
+            status = Self.weakGPS + ". Đang chờ vị trí chính xác…"
+            band.log.add(.gps, status)
+        } else if running {
+            navigator?.locationInterrupted()
+            owedBuzz = false
+            show(BandMessage(i: Self.weakGPS))
+        }
     }
 
     /// The JSON generated for the band, with the grey-street picture shown as its size.
-    private func logFrame(_ json: Data) {
+    private func logFrame(_ message: BandMessage, json: Data) {
         band.log.add(.nav, String(decoding: json, as: UTF8.self).replacing(/"s":"([^"]*)"/) { #""s":"<ảnh \#($0.1.count) ký tự base64>""# })
     }
 }
@@ -263,31 +316,45 @@ extension Navigation: @preconcurrency CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let fix = locations.last else { return }
+        guard running || (planning && routing == nil), let fix = locations.last else { return }
         let age = -fix.timestamp.timeIntervalSinceNow
-        guard fix.horizontalAccuracy >= 0 else { return band.log.add(.gps, "Bỏ bản tin GPS không hợp lệ") }
+        guard fix.horizontalAccuracy.isFinite, fix.horizontalAccuracy >= 0 else {
+            return band.log.add(.gps, "Bỏ bản tin GPS không hợp lệ", ["acc": fix.horizontalAccuracy], event: "gps.invalid")
+        }
         // A cached fix from minutes ago would start the route somewhere else.
-        guard age < 10 else { return band.log.add(.gps, String(format: "Bỏ bản tin GPS cũ %.0f s", age)) }
+        guard age < gpsFreshness else {
+            return band.log.add(.gps, String(format: "Bỏ bản tin GPS cũ %.0f s", age), ["age": age], event: "gps.stale")
+        }
+        guard fix.horizontalAccuracy <= Tuning.offRouteM else {
+            band.log.add(.gps, String(format: "Bỏ bản tin GPS yếu ±%.0f m", fix.horizontalAccuracy), [
+                "lat": fix.coordinate.latitude, "lon": fix.coordinate.longitude, "acc": fix.horizontalAccuracy,
+                "age": age, "n": locations.count,
+            ], event: "gps.weak")
+            return showWeakGPS()
+        }
+        gpsWeak = false
         let here = Point(lat: fix.coordinate.latitude, lon: fix.coordinate.longitude)
-        if planning, routing == nil {
+        if planning {
+            stopWatchingGPS()
             gps.stopUpdatingLocation()
             return route(from: here)
         }
-        guard running else { return }
-        guard band.busy else {
-            // The band connection failed on its own (reason in the log); nothing left to show the route on.
-            return finish(BandMessage(i: ""), "Mất kết nối với vòng, xem nhật ký.")
-        }
+        watchGPS(fixAge: age)
         guard let navigator else { return }
         // The phone's clock, not the fix's: fixes held back while the app was away arrive together, seconds apart by
         // their own clocks, and would each send a screen.
-        for effect in navigator.update(here, at: now()) {
+        let effects = navigator.update(here, at: now())
+        // Every fix the navigator saw, with what it made of it: enough to replay the ride against the logged route.
+        band.log.add(.gps, String(format: "%@ ±%.0f m, cách đây %.1f s", here.text, fix.horizontalAccuracy, age), [
+            "lat": here.lat, "lon": here.lon, "acc": fix.horizontalAccuracy, "age": age, "spd": fix.speed,
+            "crs": fix.course, "n": locations.count, "nav": navigator.trace.fields,
+        ], event: "gps.fix")
+        for effect in effects {
             switch effect {
             case .send(let m):
-                band.log.add(.gps, String(format: "%@ ±%.0f m, cách đây %.1f s", here.text, fix.horizontalAccuracy, age))
                 show(m)
             case .arrived(let m):
-                finish(m, "Đã đến nơi.")
+                finish(m, "Đã đến nơi.", end: "arrived")
             case .reroute(let from):
                 band.log.add(.nav, "Lệch tuyến tại \(from.text), tìm đường lại")
                 route(from: from)

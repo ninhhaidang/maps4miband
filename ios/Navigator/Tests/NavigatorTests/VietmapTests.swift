@@ -21,6 +21,31 @@ final class VietmapTests: XCTestCase {
         XCTAssertEqual(route.maneuvers[9], Maneuver(at: 39, text: "Đến nơi", angle: nil))
         // Haversine over the decoded polyline; Vietmap's own "distance" (1452) is measured on its road graph.
         XCTAssertEqual(route.length, 1421, accuracy: 2)
+        XCTAssertEqual(try XCTUnwrap(route.expectedTravelTime), 178.306, accuracy: 0.001)
+    }
+
+    func testRejectsInvalidInstructionIntervals() throws {
+        var body = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture) as? [String: Any])
+        var paths = try XCTUnwrap(body["paths"] as? [[String: Any]])
+        let original = try XCTUnwrap(paths.first?["instructions"] as? [[String: Any]])
+        let last = original.count - 1
+        let invalidIntervals: [(step: Int, interval: [Int])] = [
+            (last, []),
+            (1, []),
+            (1, [-1, 0]),
+            (1, [39, 39]), // The boundary-point shift would put this beyond the polyline.
+            (last, [Int.min, 0]),
+        ]
+        for (step, interval) in invalidIntervals {
+            var instructions = original
+            instructions[step]["interval"] = interval
+            paths[0]["instructions"] = instructions
+            body["paths"] = paths
+            let data = try JSONSerialization.data(withJSONObject: body)
+            XCTAssertThrowsError(try Vietmap.parse(data, status: 200), "step \(step), interval \(interval)") {
+                XCTAssertEqual($0 as? Vietmap.Failure, .badResponse)
+            }
+        }
     }
 
     func testTellsWhyThereIsNoRoute() {

@@ -32,7 +32,7 @@ Mi Fitness, trong tab **Cài đặt** bấm **Cài app lên vòng**. Lần đầ
 ## Thử trên vòng thật
 
 1. Vòng đang kết nối Bluetooth với iPhone (như khi dùng Mi Fitness). **Đóng hẳn Mi Fitness** (vuốt tắt app): vòng chỉ giữ một phiên xác thực.
-2. Trong app *Dẫn đường* trên iPhone, mở tab **Cài đặt** (lần đầu tự mở): dán AuthKey, **Lưu vào Keychain**, bấm **Gửi thử lên vòng**.
+2. Trong app **Maps4MiBand** trên iPhone, mở tab **Cài đặt**, dán AuthKey, bấm **Lưu AuthKey** rồi bấm **Gửi thử lên vòng**.
 3. Vòng tự mở quick app và vẽ khung hình mẫu. Tab **Nhật ký** ghi từng bước hoặc lỗi; **Sao chép tất cả** để gửi đi khi cần debug.
 4. Xong app nhả kết nối; mở lại Mi Fitness là kết nối lại vòng.
 
