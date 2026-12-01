@@ -7,13 +7,14 @@ final class NavigatorTests: XCTestCase {
     let t0 = Date(timeIntervalSince1970: 1_000_000)
 
     func testSendsTheFirstFrameRightAwayThenAtMostOnePerSecond() throws {
-        let nav = Navigator(route: route)
+        let nav = Navigator(route: route, orientation: .northUp)
         let first = nav.update(route.points[0], at: t0)
         guard case .send(let m) = first.first, first.count == 1 else { return XCTFail("\(first)") }
         XCTAssertEqual(m.a, 45)
         XCTAssertEqual(m.d, "80 m")
         XCTAssertEqual(m.i, "Chếch phải vào Ngõ 73 Nguyễn Trãi")
         XCTAssertEqual(m.r, "Còn 1.4 km")
+        XCTAssertEqual(m.y, 345)
         XCTAssertEqual(Array(m.p!.prefix(2)), [106, 345])
 
         let p = route.points[0] // stays 80 m from the turn: no new buzz
@@ -50,7 +51,7 @@ final class NavigatorTests: XCTestCase {
             Maneuver(at: 2, text: "Rẽ trái vào Thái Hà", angle: -90, street: "Thái Hà"),
             Maneuver(at: 3, text: "Đến nơi", angle: nil),
         ])
-        let first = Navigator(route: r).update(o, at: t0)
+        let first = Navigator(route: r, orientation: .northUp).update(o, at: t0)
         guard case .send(let m) = first.first else { return XCTFail("\(first)") }
         XCTAssertEqual(Array(m.p!.prefix(2)), [106, 345]) // rider in the middle of the map, north up, 2 m/px
         XCTAssertEqual(m.t, [156, 345, 156, 395]) // both turns; the arrival is not a turn
@@ -58,7 +59,7 @@ final class NavigatorTests: XCTestCase {
     }
 
     func testSendsTheStreetsAsALayerOnceThenOnlyWhereItIs() throws {
-        let nav = Navigator(route: street)
+        let nav = Navigator(route: street, orientation: .northUp)
         let o = street.points[0], m = 1 / (111_320 * cos(o.lat * .pi / 180))
         func east(_ d: Double) -> Point { Point(lat: o.lat, lon: o.lon + d * m) }
         guard case .send(let before) = nav.update(o, at: t0).first else { return XCTFail() }
@@ -89,13 +90,105 @@ final class NavigatorTests: XCTestCase {
         XCTAssertEqual(again.s, anew.s)
     }
 
+    func testHeadingUpDefaultsToBottomMarkerAndRotatesTheGreyStreetLayer() throws {
+        let nav = Navigator(route: street)
+        let o = street.points[0], m = 1 / (111_320 * cos(o.lat * .pi / 180))
+        func east(_ d: Double) -> Point { Point(lat: o.lat, lon: o.lon + d * m) }
+        // A cross street 230 m east (right on the viewport centre when rider is at y = 460 heading east), 50 m each side.
+        nav.streets = [[Point(lat: o.lat + 50 / 111_320.0, lon: o.lon + 230 * m),
+                        Point(lat: o.lat - 50 / 111_320.0, lon: o.lon + 230 * m)]]
+        guard case .send(let first) = nav.update(o, at: t0).first else { return XCTFail() }
+        XCTAssertEqual(first.y, 460)
+        XCTAssertEqual(first.h, 0)
+        XCTAssertEqual(Array(first.p!.prefix(2)), [106, 460])
+        XCTAssertEqual(first.o, [-50, 120])
+        let layer = try pixels(XCTUnwrap(Data(base64Encoded: XCTUnwrap(first.s))))
+        XCTAssertEqual([layer.w, layer.h], [312, 450])
+        // Facing east, north-south cross street runs horizontally across the centre of the PNG (row 225, cols 131..181).
+        XCTAssertEqual(layer.grey[225 * 312 + 135], 0x4a)
+        XCTAssertEqual(layer.grey[225 * 312 + 175], 0x4a)
+        XCTAssertEqual(layer.grey[200 * 312 + 156], 0)
+
+        // 40 m forward (east): the same PNG shifts 20 px downward on screen.
+        guard case .send(let moved) = nav.update(east(40), at: t0 + 1).first else { return XCTFail() }
+        XCTAssertNil(moved.s)
+        XCTAssertEqual(moved.o, [-50, 140])
+
+        // 120 m forward, past 100 m margin: a new PNG centred 230 m ahead (350 m east), so the street at 230 m is 60 px below middle.
+        guard case .send(let anew) = nav.update(east(120), at: t0 + 2).first else { return XCTFail() }
+        let next = try pixels(XCTUnwrap(Data(base64Encoded: XCTUnwrap(anew.s))))
+        XCTAssertEqual(next.grey[285 * 312 + 156], 0x4a)
+        XCTAssertEqual(anew.o, [-50, 120])
+    }
+
+    func testHeadingUpKeepsLayerOnGentleCurveAndRedrawsPastThreshold() throws {
+        let o = Point(lat: 21, lon: 105.8)
+        let mLon = 1 / (111_320 * cos(o.lat * .pi / 180))
+        let mLat = 1 / 111_320.0
+        func step(from p: Point, headingDeg: Double, distM: Double) -> Point {
+            let rad = headingDeg * .pi / 180
+            return Point(lat: p.lat + distM * cos(rad) * mLat, lon: p.lon + distM * sin(rad) * mLon)
+        }
+        let p1 = step(from: o, headingDeg: 0, distM: 40)
+        let p2 = step(from: p1, headingDeg: 10, distM: 40)
+        let p3 = step(from: p2, headingDeg: 90, distM: 40)
+        let curved = Route(points: [o, p1, p2, p3], maneuvers: [
+            Maneuver(at: 0, text: "Xuất phát", angle: nil),
+            Maneuver(at: 2, text: "Rẽ phải", angle: 90),
+            Maneuver(at: 3, text: "Đến nơi", angle: nil),
+        ])
+        let nav = Navigator(route: curved)
+        nav.streets = [[o, p1]]
+
+        guard case .send(let m0) = nav.update(o, at: t0).first else { return XCTFail() }
+        XCTAssertNotNil(m0.s)
+        XCTAssertEqual(m0.h, 0)
+
+        // +10° (< 20°), 10 m onto segment 1: reuses PNG, tilts rider marker by 10°.
+        let onSeg1 = step(from: p1, headingDeg: 10, distM: 10)
+        guard case .send(let m1) = nav.update(onSeg1, at: t0 + 1).first else { return XCTFail() }
+        XCTAssertNil(m1.s)
+        XCTAssertEqual(m1.h, 10)
+
+        // Turns to 90° (>= 20°), 10 m onto segment 2: generates a rotated PNG and resets marker heading to 0°.
+        let onSeg2 = step(from: p2, headingDeg: 90, distM: 10)
+        guard case .send(let m2) = nav.update(onSeg2, at: t0 + 2).first else { return XCTFail() }
+        XCTAssertNotNil(m2.s)
+        XCTAssertEqual(m2.h, 0)
+    }
+
+    func testChangingOrientationMidRideSendsImmediatelyWithNewMarkerPosition() throws {
+        let nav = Navigator(route: street)
+        let o = street.points[0]
+        nav.streets = [[o, street.points[1]]]
+
+        guard case .send(let headingFrame) = nav.update(o, at: t0).first else { return XCTFail() }
+        XCTAssertEqual(headingFrame.y, 460)
+        XCTAssertEqual(headingFrame.h, 0)
+        XCTAssertNotNil(headingFrame.s)
+
+        nav.orientation = .northUp
+        // Even within the 1 s send interval, switching orientation updates right away.
+        guard case .send(let northFrame) = nav.update(o, at: t0 + 0.2).first else { return XCTFail() }
+        XCTAssertEqual(northFrame.y, 345)
+        XCTAssertEqual(northFrame.h, 90)
+        XCTAssertNotNil(northFrame.s)
+        XCTAssertEqual(Array(northFrame.p!.prefix(2)), [106, 345])
+
+        nav.orientation = .headingUp
+        guard case .send(let backFrame) = nav.update(o, at: t0 + 0.4).first else { return XCTFail() }
+        XCTAssertEqual(backFrame.y, 460)
+        XCTAssertEqual(backFrame.h, 0)
+        XCTAssertNotNil(backFrame.s)
+    }
+
     func testDrawsAtMost100SegmentsTheMostTheBandRedrawsEverySecond() throws {
         // 800 m due north, a point every 6.5 m (3.25 px, just over the 3 px step): ~108 points in the 700 m ahead.
         let o = Point(lat: 21, lon: 105.8)
         let pts = (0...123).map { Point(lat: o.lat + Double($0) * 6.5 / 111_320, lon: o.lon) }
         let r = Route(points: pts, maneuvers: [Maneuver(at: 0, text: "Xuất phát", angle: nil),
                                                Maneuver(at: 123, text: "Đến nơi", angle: nil)])
-        let first = Navigator(route: r).update(o, at: t0)
+        let first = Navigator(route: r, orientation: .northUp).update(o, at: t0)
         guard case .send(let m) = first.first else { return XCTFail("\(first)") }
         XCTAssertEqual(m.p!.count / 2 - 1, 100)
         XCTAssertEqual(Array(m.p!.prefix(2)), [106, 345]) // the near end is kept, the far end goes

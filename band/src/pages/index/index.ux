@@ -9,8 +9,8 @@
            style="left: {{$item.l}}px; top: {{$item.t}}px; width: {{$item.w}}px; transform: {{$item.r}};"></div>
       <div for="{{marks}}" class="mark" style="left: {{$item.l}}px; top: {{$item.t}}px;"></div>
       <text show="{{hasLabel}}" class="label" style="left: {{labelL}}px; top: {{labelT}}px; width: {{labelW}}px; height: {{labelH}}px;">{{street}}</text>
-      <!-- the phone puts the rider at (106, 345), north up (Tuning.meX/meY); the arrow points the way they go -->
-      <image class="me" src="/common/me.png" style="transform: {{meTransform}};"></image>
+      <!-- the phone puts the rider at (106, y): bottom (460, heading up) or middle (345, north up); the arrow points the way they go -->
+      <image class="me" src="/common/me.png" style="top: {{meTop}}px; transform: {{meTransform}};"></image>
     </div>
     <!-- Layout A, picked on the band (docs/band-screen.md): arrow and distance on one row, two-line instruction,
          remaining trip. -->
@@ -75,9 +75,8 @@
 }
 .me {
   position: absolute;
-  /* centred on (106, 345) */
+  /* centred on (106, y); top is bound via meTop = y - 14 */
   left: 92px;
-  top: 331px;
   width: 28px;
   height: 28px;
   transform-origin: 14px 14px;
@@ -149,6 +148,7 @@ export default {
     street: '',
     hasArrow: false,
     arrowTransform: rotate(0),
+    meTop: 446,
     meTransform: rotate(0),
     dist: '',
     instr: 'Bắt đầu dẫn đường trên điện thoại',
@@ -175,9 +175,9 @@ export default {
   },
   // Message from the phone (BandMessage in ios/Navigator): p = flat polyline in screen px, t = turn marks on it
   // (flat x,y), s = a new layer of grey streets (base64 PNG), o = where the layer's top-left
-  // goes (x,y; none = hide it), n = street at the first mark, a = turn angle (deg,
-  // null = no arrow), h = the rider's heading (deg clockwise from north), d = distance to the turn,
-  // i = instruction, r = remaining trip, v = 1 to buzz.
+  // goes (x,y; none = hide it), n = street at the first mark, y = rider marker centre Y in screen px (omitted on
+  // status messages), a = turn angle (deg, null = no arrow), h = the rider's heading (deg clockwise from screen up),
+  // d = distance to the turn, i = instruction, r = remaining trip, v = 1 to buzz.
   show(m) {
     const p = m.p || []
     if (m.s) this.newLayer(m.s)
@@ -200,6 +200,7 @@ export default {
     }
     this.hasArrow = m.a !== null && m.a !== undefined
     this.arrowTransform = rotate(m.a || 0)
+    if (m.y !== null && m.y !== undefined) this.meTop = m.y - 14
     this.meTransform = rotate(m.h || 0)
     this.dist = m.d || ''
     this.instr = m.i || ''

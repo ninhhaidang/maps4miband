@@ -1,10 +1,12 @@
 import BandLink
+import Navigator
 import SwiftUI
 
 struct SettingsView: View {
     let band: BandConnection
     @Binding var saved: Bool
     @Binding var vietmapSaved: Bool
+    @Binding var orientation: MapOrientation
     @State private var authKey = Keychain.load(Keychain.authKey) ?? ""
     @State private var vietmapKey = Keychain.load(Keychain.vietmapKey) ?? ""
     @State private var keyError: String?
@@ -61,9 +63,23 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("Hướng bản đồ", selection: $orientation) {
+                        Text("Theo hướng đi").tag(MapOrientation.headingUp)
+                        Text("Cố định hướng Bắc").tag(MapOrientation.northUp)
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Hiển thị bản đồ")
+                } footer: {
+                    Text(orientation == .headingUp
+                         ? "Bản đồ xoay theo hướng đi, mũi tên vị trí ở gần đáy màn hình vòng."
+                         : "Luôn giữ hướng Bắc ở trên, mũi tên vị trí ở giữa màn hình vòng.")
+                }
+
+                Section {
                     Button("Gửi thử lên vòng") {
                         guard let key = Keychain.load(Keychain.authKey) else { return }
-                        band.sendOnce(authKey: key, payload: sampleFrame) {
+                        band.sendOnce(authKey: key, payload: sampleFrame(for: orientation)) {
                             installed = true
                             testSent = true
                         }

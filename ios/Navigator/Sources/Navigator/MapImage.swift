@@ -6,12 +6,12 @@ import UniformTypeIdentifiers
 /// Grey of the streets, darker than the blue route and the white text on the band.
 private let streetGrey = 0x4a
 
-/// `streets` around `anchor` as a PNG `width`×`height` band px, north up at `Tuning.metresPerPx`, `anchor` in the
-/// middle: the grey layer as one picture holding every street, for the band to move instead of hundreds of divs
-/// (#15). Grey 4 px lines on black. `bits` per pixel (1, 2 or 4) sets the shades between black and the
-/// grey: an indexed PNG of 1 bit is about a fifth of an 8-bit grey one (8.5 KB against 47 KB for 312×450 of Hà Nội),
-/// more bits keep the antialiased edges.
-public func mapImage(_ streets: [[Point]], around anchor: Point, width: Int, height: Int, bits: Int = 1) -> Data? {
+/// `streets` around `anchor` as a PNG `width`×`height` band px, rotated so `heading` (deg clockwise from north) is up,
+/// at `Tuning.metresPerPx`, `anchor` in the middle: the grey layer as one picture holding every street, for the band to
+/// move instead of hundreds of divs (#15). Grey 4 px lines on black. `bits` per pixel (1, 2 or 4) sets the shades
+/// between black and the grey: an indexed PNG of 1 bit is about a fifth of an 8-bit grey one (8.5 KB against 47 KB
+/// for 312×450 of Hà Nội), more bits keep the antialiased edges.
+public func mapImage(_ streets: [[Point]], around anchor: Point, heading: Double = 0, width: Int, height: Int, bits: Int = 1) -> Data? {
     precondition([1, 2, 4].contains(bits))
     var gray = [UInt8](repeating: 0, count: width * height)
     let drawn = gray.withUnsafeMutableBytes { buf -> Bool in
@@ -22,12 +22,13 @@ public func mapImage(_ streets: [[Point]], around anchor: Point, width: Int, hei
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
         ctx.setStrokeColor(gray: CGFloat(streetGrey) / 255, alpha: 1)
-        // CoreGraphics has y up and its first row in memory is the top: north is +y.
+        // CoreGraphics has y up and its first row in memory is the top: screen up is +y.
         let w = Double(width), h = Double(height)
         for street in streets where street.count > 1 {
             ctx.addLines(between: street.map { p in
                 let (e, n) = local(anchor, p)
-                return CGPoint(x: w / 2 + e / Tuning.metresPerPx, y: h / 2 + n / Tuning.metresPerPx)
+                let (rx, ry) = rotateToScreen(east: e, north: n, headingDeg: heading)
+                return CGPoint(x: w / 2 + rx / Tuning.metresPerPx, y: h / 2 + ry / Tuning.metresPerPx)
             })
         }
         ctx.strokePath()

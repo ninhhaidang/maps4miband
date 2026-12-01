@@ -306,4 +306,23 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(band.log.lines.filter { $0.text.contains("đường xung quanh") }.count, 1)
         nav.stop()
     }
+
+    func testOrientationChangeMidRideTakesEffectOnNextFix() async throws {
+        let band = BandConnection(write: { _ in })
+        let nav = Navigation(band: band, fetchRoute: { _, _, _ in straight }, fetchStreets: { _ in self.crossing })
+        nav.plan(to: destination, vietmapKey: "vm-key")
+        fix(nav, straight.points[0])
+        try await settle(nav)
+        nav.start(authKey: String(repeating: "0", count: 32))
+        defer { nav.stop() }
+
+        fix(nav, straight.points[0])
+        XCTAssertEqual(nav.shown?.y, 460)
+        XCTAssertNotNil(nav.shown?.s)
+
+        nav.orientation = .northUp
+        fix(nav, straight.points[0])
+        XCTAssertEqual(nav.shown?.y, 345)
+        XCTAssertNotNil(nav.shown?.s)
+    }
 }

@@ -18,6 +18,8 @@ struct Maps4MiBandApp: App {
             "rpkBytes": bundledRpk?.count ?? 0,
             "authKey": Keychain.load(Keychain.authKey) != nil,
             "vietmapKey": Keychain.load(Keychain.vietmapKey) != nil,
+            "orientation": (UserDefaults.standard.string(forKey: "mapOrientation")
+                            .flatMap(MapOrientation.init(rawValue:)) ?? .headingUp).rawValue,
             "tuning": Tuning.logged,
         ], event: "app.launch")
     }
@@ -30,8 +32,22 @@ struct Maps4MiBandApp: App {
 /// The quick app build bundled by the "Bundle band .rpk" build phase (newest band/dist/*.rpk), if there was one.
 let bundledRpk = Bundle.main.url(forResource: "band", withExtension: "rpk").flatMap { try? Data(contentsOf: $0) }
 
-/// One screen in the quick app's message format (BandMessage): rider at 106,345 north up, a left turn 160 m north.
-let sampleFrame = Data(#"{"p":[106,395,106,345,106,265,40,265],"t":[106,265],"n":"Phố Tôn Đức Thắng","a":-90,"d":"160 m","i":"Rẽ trái vào Phố Tôn Đức Thắng","r":"Còn 1.6 km","v":1}"#.utf8)
+/// One screen in the quick app's message format (BandMessage): a left turn 160 m ahead.
+func sampleFrame(for orientation: MapOrientation) -> Data {
+    let y = Int(orientation.meY)
+    return BandMessage(
+        p: [106, y + 50, 106, y, 106, y - 80, 40, y - 80],
+        t: [106, y - 80],
+        n: "Phố Tôn Đức Thắng",
+        y: y,
+        h: 0,
+        a: -90,
+        d: "160 m",
+        i: "Rẽ trái vào Phố Tôn Đức Thắng",
+        r: "Còn 1.6 km",
+        v: 1
+    ).json
+}
 
 struct ContentView: View {
     private enum Screen { case map, log, settings }
@@ -40,6 +56,7 @@ struct ContentView: View {
     @State private var nav: Navigation
     @State private var saved = Keychain.load(Keychain.authKey) != nil
     @State private var vietmapSaved = Keychain.load(Keychain.vietmapKey) != nil
+    @AppStorage("mapOrientation") private var orientation: MapOrientation = .headingUp
     @State private var screen = Screen.map
     private let inbox = DestinationInbox.shared
 
@@ -51,7 +68,8 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $screen) {
-            MapTab(band: band, nav: nav, saved: saved, vietmapSaved: vietmapSaved, inbox: inbox) {
+            MapTab(band: band, nav: nav, saved: saved, vietmapSaved: vietmapSaved, inbox: inbox,
+                   orientation: orientation) {
                 screen = .settings
             }
                 .tabItem { Label("Bản đồ", systemImage: "map") }
@@ -60,7 +78,7 @@ struct ContentView: View {
                 .tabItem { Label("Nhật ký", systemImage: "list.bullet.rectangle") }
                 .badge(band.log.unseenErrors)
                 .tag(Screen.log)
-            SettingsView(band: band, saved: $saved, vietmapSaved: $vietmapSaved)
+            SettingsView(band: band, saved: $saved, vietmapSaved: $vietmapSaved, orientation: $orientation)
                 .tabItem { Label("Cài đặt", systemImage: "gearshape") }
                 .tag(Screen.settings)
         }
@@ -72,6 +90,9 @@ struct ContentView: View {
                 let line = "\(status == 200 ? "" : "Lỗi: ")\(what), \(duration)  \(url)"
                 DispatchQueue.main.async { log.add(.vietmap, line) }
             }
+        }
+        .onChange(of: orientation, initial: true) { _, next in
+            nav.orientation = next
         }
         .onChange(of: inbox.url, initial: true) { _, url in
             if url != nil { screen = .map }

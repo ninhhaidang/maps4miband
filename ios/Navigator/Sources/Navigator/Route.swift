@@ -65,6 +65,13 @@ func local(_ o: Point, _ p: Point) -> (e: Double, n: Double) {
     (rad(p.lon - o.lon) * cos(rad(o.lat)) * earthR, rad(p.lat - o.lat) * earthR)
 }
 
+/// Inverse of `local`: the point `(east, north)` metres from `o`.
+func offset(_ o: Point, east: Double, north: Double) -> Point {
+    let deg = 180 / Double.pi
+    return Point(lat: o.lat + north / earthR * deg,
+                 lon: o.lon + east / (cos(rad(o.lat)) * earthR) * deg)
+}
+
 func dist(_ a: Point, _ b: Point) -> Double {
     let (e, n) = local(a, b)
     return hypot(e, n)

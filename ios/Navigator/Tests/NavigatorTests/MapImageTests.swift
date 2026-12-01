@@ -54,4 +54,33 @@ final class MapImageTests: XCTestCase {
             XCTAssertLessThan(png.base64EncodedString().count, 13_000)
         }
     }
+
+    func testRotatedMapImagePlacesAheadAboveCenterAndRightSideToTheRight() throws {
+        // Heading east (90°): a street 100 m east is 50 px ahead (above middle), 100 m south is 50 px right.
+        let eastStreet = [at(east: 100, north: -100), at(east: 100, north: 100)]
+        let southStreet = [at(east: -100, north: -100), at(east: 100, north: -100)]
+        let png = try XCTUnwrap(mapImage([eastStreet, southStreet], around: o, heading: 90, width: 200, height: 300))
+        let (w, _, grey) = try pixels(png)
+        XCTAssertEqual(grey[100 * w + 100], 0x4a, "100 m east is 50 px above middle when heading east")
+        XCTAssertEqual(grey[150 * w + 150], 0x4a, "100 m south is 50 px right of middle when heading east")
+        XCTAssertEqual(grey[200 * w + 100], 0, "west is behind, nothing drawn")
+        XCTAssertEqual(grey[150 * w + 50], 0, "north is left, nothing drawn")
+    }
+
+    func testEveryRotatedLayerAlongTheFixtureRouteFitsTheBandsMessage() throws {
+        let map = try StreetMap(deflated: Data(contentsOf: URL(fileURLWithPath: #filePath)
+            .appending(path: "../../../../Maps4MiBand/hanoi-streets.bin").standardized))
+        let route = try Vietmap.parse(fixture, status: 200).points
+        let streets = map.along(route)
+        let viewAheadM = (MapOrientation.headingUp.meY - 345.0) * 2.0
+        for (a, b) in zip(route, route.dropFirst()) {
+            let de = (b.lon - a.lon) * cos(a.lat * .pi / 180) * 111_320
+            let dn = (b.lat - a.lat) * 111_320
+            let h = atan2(de, dn)
+            let center = Point(lat: a.lat + viewAheadM * cos(h) / 111_320,
+                               lon: a.lon + viewAheadM * sin(h) / (111_320 * cos(a.lat * .pi / 180)))
+            let png = try XCTUnwrap(mapImage(streets, around: center, heading: h * 180 / .pi, width: 312, height: 450))
+            XCTAssertLessThan(png.base64EncodedString().count, 13_000)
+        }
+    }
 }

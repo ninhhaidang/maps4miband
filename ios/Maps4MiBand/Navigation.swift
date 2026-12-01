@@ -19,6 +19,16 @@ final class Navigation: NSObject {
     private(set) var status = ""
     /// The band's current screen while navigating, for the card on the phone.
     private(set) var shown: BandMessage?
+    var orientation: MapOrientation = .headingUp {
+        didSet {
+            guard orientation != oldValue else { return }
+            navigator?.orientation = orientation
+            if running {
+                band.log.add(.nav, "Đổi hướng bản đồ: \(orientation.rawValue)",
+                             ["orientation": orientation.rawValue], event: "ride.orientation")
+            }
+        }
+    }
     private static let noLocation = "App chưa được cấp quyền vị trí. Bật trong ứng dụng Cài đặt của iPhone → \(appName)."
     private static let weakGPS = "Tín hiệu GPS yếu"
 
@@ -118,10 +128,11 @@ final class Navigation: NSObject {
             return
         }
         band.log.add(.nav, "Bắt đầu dẫn đường, tuyến \(formatDistance(preview.length))",
-                     ["routeM": preview.length, "turns": preview.maneuvers.count], event: "ride.start")
+                     ["routeM": preview.length, "turns": preview.maneuvers.count, "orientation": orientation.rawValue],
+                     event: "ride.start")
         logFrame(first, json: first.json)
         (running, shown, owedBuzz) = (true, first, false)
-        navigator = Navigator(route: preview)
+        navigator = Navigator(route: preview, orientation: orientation)
         navigator?.streets = streets
         status = "Đang chờ GPS…"
         gpsWeak = false

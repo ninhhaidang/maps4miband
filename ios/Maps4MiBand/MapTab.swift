@@ -8,6 +8,7 @@ struct MapTab: View {
     let saved: Bool
     let vietmapSaved: Bool
     let inbox: DestinationInbox
+    let orientation: MapOrientation
     let openSettings: () -> Void
 
     @State private var destinations = SavedDestinations()
@@ -20,6 +21,12 @@ struct MapTab: View {
     @State private var searchError: String?
     @State private var choice: Task<Void, Never>?
     @State private var choiceError: String?
+
+    private var ridingCamera: MapCameraPosition {
+        orientation == .headingUp
+            ? .userLocation(followsHeading: true, fallback: .automatic)
+            : .userLocation(fallback: .automatic)
+    }
 
     private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var recents: [Destination] {
@@ -86,11 +93,14 @@ struct MapTab: View {
         }
         .onChange(of: nav.running) { _, running in
             if running {
-                camera = .userLocation(fallback: .automatic)
+                camera = ridingCamera
             } else {
                 if let route = nav.preview { camera = fit(route) }
                 receiveSharedDestination()
             }
+        }
+        .onChange(of: orientation) { _, _ in
+            if nav.running { camera = ridingCamera }
         }
         .onChange(of: nav.preview?.points) {
             if !nav.running, let route = nav.preview { camera = fit(route) }
